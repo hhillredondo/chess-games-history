@@ -27,6 +27,12 @@ const EMPTY_STATE: PlatformState = {
   status: null,
 };
 
+function startState(username: string): PlatformState {
+  return username
+    ? { ...EMPTY_STATE, status: "ingesting" }
+    : { ...EMPTY_STATE, done: true };
+}
+
 const POLL_MS = 4000;
 
 interface ManifestResponse {
@@ -198,6 +204,18 @@ export function useCachedGames(
     "refresh" | "rebuild" | null
   >(null);
 
+  // Reset per-platform state during render when a new load starts, so the
+  // effect below never renders a frame of the previous request's state.
+  const ccName = chesscom.trim();
+  const liName = lichess.trim();
+  const requestKey = JSON.stringify([ccName, liName, refreshTick]);
+  const [startedKey, setStartedKey] = useState<string | null>(null);
+  if ((ccName || liName) && requestKey !== startedKey) {
+    setStartedKey(requestKey);
+    setCcState(startState(ccName));
+    setLiState(startState(liName));
+  }
+
   useEffect(() => {
     const cc = chesscom.trim();
     const li = lichess.trim();
@@ -260,11 +278,6 @@ export function useCachedGames(
         error,
       }));
     };
-
-    if (cc) setCcState({ ...EMPTY_STATE, status: "ingesting" });
-    else setCcState({ ...EMPTY_STATE, done: true });
-    if (li) setLiState({ ...EMPTY_STATE, status: "ingesting" });
-    else setLiState({ ...EMPTY_STATE, done: true });
 
     const action = actionOverride ?? "read";
 

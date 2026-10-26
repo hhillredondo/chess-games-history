@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 import {
   EMPTY_FILTERS,
@@ -11,6 +11,7 @@ import {
   type GameFilters,
   type TerminationBucket,
 } from "@/lib/filters/game-filters";
+import { usePersistedFlag } from "@/lib/hooks/usePersistedFlag";
 import type { GameSource, UserResult } from "@/lib/types/unified-game";
 
 // ── Which filter fields can be shown ─────────────────────────────────────────
@@ -136,29 +137,14 @@ export default function FilterPanel({
   storageKey = "default",
 }: Readonly<FilterPanelProps>) {
   const [staged, setStaged] = useState<GameFilters>(committed);
-  const [open, setOpen] = useState(false);
-  const [hydrated, setHydrated] = useState(false);
-
-  const lsKey = `filter-panel:${storageKey}`;
-
-  // Hydrate collapsed state from localStorage (one-shot on mount).
-  useEffect(() => {
-    try {
-      const stored = window.localStorage.getItem(lsKey);
-      if (stored === "0") setOpen(false);
-      else if (stored === "1") setOpen(true);
-    } catch { /* ignore */ }
-    setHydrated(true);
-  }, [lsKey]);
-
-  // Persist collapsed state.
-  useEffect(() => {
-    if (!hydrated) return;
-    try { window.localStorage.setItem(lsKey, open ? "1" : "0"); } catch { /* ignore */ }
-  }, [lsKey, open, hydrated]);
+  const [syncedCommitted, setSyncedCommitted] = useState(committed);
+  const [open, setOpen] = usePersistedFlag(`filter-panel:${storageKey}`, false);
 
   // Re-sync staged state if parent resets committed filters.
-  useEffect(() => { setStaged(committed); }, [committed]);
+  if (committed !== syncedCommitted) {
+    setSyncedCommitted(committed);
+    setStaged(committed);
+  }
 
   const visibleFields = useMemo(() => new Set(fields ?? ALL_FIELDS), [fields]);
 

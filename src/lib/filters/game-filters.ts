@@ -106,7 +106,7 @@ function _computeTerminationBucket(game: UnifiedGame): TerminationBucket {
       insufficient: c.isInsufficientMaterial(),
     };
   } catch {
-    endState = null;
+    // Unparseable FEN - fall through to the tag-based guesses below.
   }
 
   if (endState?.mate) return "checkmate";

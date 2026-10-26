@@ -29,19 +29,8 @@ export function clockStringToMs(raw: string | undefined | null): number | null {
   if (!trimmed) return null;
   const parts = trimmed.split(":").map((p) => p.trim());
   if (parts.length === 0 || parts.length > 3) return null;
-  let h = 0;
-  let m = 0;
-  let s = 0;
-  if (parts.length === 3) {
-    h = Number(parts[0]);
-    m = Number(parts[1]);
-    s = Number(parts[2]);
-  } else if (parts.length === 2) {
-    m = Number(parts[0]);
-    s = Number(parts[1]);
-  } else {
-    s = Number(parts[0]);
-  }
+  // Left-pad to [h, m, s] so "SS" and "MM:SS" read as zero hours/minutes.
+  const [h, m, s] = [0, 0, ...parts.map(Number)].slice(-3);
   if (!Number.isFinite(h) || !Number.isFinite(m) || !Number.isFinite(s)) return null;
   if (h < 0 || m < 0 || s < 0) return null;
   return Math.round((h * 3600 + m * 60 + s) * 1000);

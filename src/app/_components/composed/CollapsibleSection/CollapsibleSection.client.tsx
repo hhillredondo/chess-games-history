@@ -1,4 +1,6 @@
-import { useEffect, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
+
+import { usePersistedFlag } from "@/lib/hooks/usePersistedFlag";
 
 interface CollapsibleSectionProps {
   /** Stable id used as the localStorage key (`section-open:${id}`). */
@@ -20,28 +22,7 @@ export default function CollapsibleSection({
   explainer,
   children,
 }: Readonly<CollapsibleSectionProps>) {
-  const [open, setOpen] = useState<boolean>(defaultOpen);
-  const [hydrated, setHydrated] = useState(false);
-
-  useEffect(() => {
-    try {
-      const stored = window.localStorage.getItem(STORAGE_PREFIX + id);
-      if (stored === "1") setOpen(true);
-      else if (stored === "0") setOpen(false);
-    } catch {
-      // ignore
-    }
-    setHydrated(true);
-  }, [id]);
-
-  useEffect(() => {
-    if (!hydrated) return;
-    try {
-      window.localStorage.setItem(STORAGE_PREFIX + id, open ? "1" : "0");
-    } catch {
-      // ignore
-    }
-  }, [id, open, hydrated]);
+  const [open, setOpen] = usePersistedFlag(STORAGE_PREFIX + id, defaultOpen);
 
   return (
     <section className="flex flex-col gap-4">
