@@ -1,6 +1,6 @@
 /** Identifies this app when calling Chess.com / Lichess public APIs. */
 export const PUBLIC_API_USER_AGENT =
-  "ChessGamesHistory/1.0 (+https://github.com/AlphaAnimal/chess-games-history)";
+  "ChessGamesHistory/1.0 (+https://github.com/hhillredondo/chess-games-history)";
 
 export function publicApiHeaders(init?: HeadersInit): Headers {
   const h = new Headers(init);

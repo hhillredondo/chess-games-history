@@ -3,12 +3,12 @@ import * as iam from "aws-cdk-lib/aws-iam";
 import { Construct } from "constructs";
 
 export interface GithubOidcStackProps extends cdk.StackProps {
-  /** GitHub repo in `owner/repo` form, e.g. `AlphaAnimal/chess-games-history`. */
+  /** GitHub repo in `owner/repo` form, e.g. `hhillredondo/chess-games-history`. */
   githubRepo: string;
   /**
    * Refs allowed to assume this role. Defaults to the main branch only.
    * Each entry is a `sub` claim StringLike pattern, e.g.
-   * `repo:AlphaAnimal/chess-games-history:ref:refs/heads/main`.
+   * `repo:hhillredondo/chess-games-history:ref:refs/heads/main`.
    */
   allowedRefs?: string[];
 }
