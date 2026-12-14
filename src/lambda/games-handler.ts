@@ -38,6 +38,11 @@ export const handler = async (
     return { statusCode: 204, headers: CORS_HEADERS, body: "" };
   }
 
+  // CloudFront routes every unmatched /api/* path here.
+  if (event.rawPath !== "/api/games") {
+    return jsonResponse({ error: "Not found." }, 404);
+  }
+
   const p = event.queryStringParameters ?? {};
 
   const chesscom = (p.chesscom ?? "").trim();

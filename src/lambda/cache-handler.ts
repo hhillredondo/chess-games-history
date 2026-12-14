@@ -2,9 +2,10 @@ import { LambdaClient, InvokeCommand } from "@aws-sdk/client-lambda";
 import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2 } from "aws-lambda";
 
 import {
+  claimIngest,
   emptyMeta,
   getMeta,
-  putMeta,
+  isIngestLive,
   touchAccess,
   withStatus,
 } from "../lib/cache/dynamo";
@@ -66,38 +67,50 @@ async function handlePlatform(
 ): Promise<PlatformResult> {
   if (!username) return { meta: null, manifest: null, startedJob: false };
 
-  let meta = await getMeta(platform, username);
+  const meta = await getMeta(platform, username);
+  const live = meta != null && isIngestLive(meta);
 
-  if (action === "rebuild") {
+  // Every branch that starts a worker first claims the ingest slot atomically;
+  // if a concurrent request got there first, report its ingest instead.
+  const lostRace = async (): Promise<PlatformResult> => ({
+    meta: await getMeta(platform, username),
+    manifest: null,
+    startedJob: false,
+  });
+
+  // Like refresh, rebuild is a no-op while a live worker runs: wiping shards
+  // under it would race two ingests on the same keys.
+  if (action === "rebuild" && !live) {
+    const fresh = emptyMeta(platform, username);
+    if (!(await claimIngest(fresh))) return lostRace();
     await deleteAllShards(platform, username);
-    meta = emptyMeta(platform, username);
-    await putMeta(withStatus(meta, "ingesting"));
     await startWorker(platform, username, true);
-    return { meta, manifest: null, startedJob: true };
+    return { meta: withStatus(fresh, "ingesting"), manifest: null, startedJob: true };
   }
 
   if (!meta) {
     const fresh = emptyMeta(platform, username);
-    await putMeta(withStatus(fresh, "ingesting"));
+    if (!(await claimIngest(fresh))) return lostRace();
     await startWorker(platform, username, false);
-    return { meta: fresh, manifest: null, startedJob: true };
+    return { meta: withStatus(fresh, "ingesting"), manifest: null, startedJob: true };
   }
 
   await touchAccess(platform, username);
 
-  if (action === "refresh" && meta.status !== "ingesting") {
-    await putMeta(withStatus(meta, "ingesting"));
+  if (action === "refresh" && !live) {
+    if (!(await claimIngest(meta))) return lostRace();
     await startWorker(platform, username, false, meta.lastFetchedAt);
     const manifest = await readManifest(platform, username);
     return { meta, manifest, startedJob: true };
   }
 
-  if (meta.status === "error") {
-    // Auto-recover: clear the error and restart the worker so the user
-    // doesn't get stuck in a permanent error state after a transient failure.
-    await putMeta(withStatus(meta, "ingesting", { error: undefined }));
+  // Auto-recover a failed or dead ingest by resuming from its saved cursor, so
+  // a transient failure or a worker killed mid-run never strands the user.
+  if (meta.status === "error" || (meta.status === "ingesting" && !live)) {
+    const resumed = withStatus(meta, "ingesting", { error: undefined });
+    if (!(await claimIngest(resumed))) return lostRace();
     await startWorker(platform, username, false);
-    return { meta: { ...meta, status: "ingesting", error: undefined }, manifest: null, startedJob: true };
+    return { meta: resumed, manifest: null, startedJob: true };
   }
 
   const manifest = await readManifest(platform, username);
@@ -166,6 +179,9 @@ export const handler = async (
   const action = (p.action ?? "read") as "read" | "refresh" | "rebuild";
   if (!["read", "refresh", "rebuild"].includes(action)) {
     return jsonResponse({ error: "Invalid action." }, 400);
+  }
+  if (action !== "read" && event.requestContext.http.method !== "POST") {
+    return jsonResponse({ error: `action=${action} requires POST.` }, 405);
   }
 
   try {

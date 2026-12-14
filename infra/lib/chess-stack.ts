@@ -156,7 +156,7 @@ export class ChessStatsStack extends cdk.Stack {
     });
     const cacheFnUrlDomain = cdk.Fn.select(2, cdk.Fn.split("/", cacheFnUrl.url));
 
-    // ── Legacy direct-fetch API (kept for backwards compatibility) ───────────
+    // ── Direct-fetch API (client fallback when /api/cache is unavailable) ────
 
     const apiFunction = new nodejs.NodejsFunction(this, "ApiFunction", {
       functionName: `${prefix}-api`,
@@ -167,6 +167,9 @@ export class ChessStatsStack extends cdk.Stack {
       timeout: cdk.Duration.seconds(60),
       memorySize: 256,
       bundling: commonBundling,
+      // Unauthenticated and proxies to Chess.com / Lichess: cap fan-out so a
+      // caller can't get our egress IPs rate-limited or banned upstream.
+      reservedConcurrentExecutions: 10,
     });
 
     const fnUrl = apiFunction.addFunctionUrl({
@@ -263,16 +266,16 @@ export class ChessStatsStack extends cdk.Stack {
 
     // ── CloudFront ────────────────────────────────────────────────────────────
 
+    // SPA fallback: extensionless paths serve index.html. Done here rather than
+    // with distribution errorResponses, which would also rewrite the API
+    // behaviors' 403/404s into 200 index.html.
     const rewriteFn = new cloudfront.Function(this, "RewriteIndexHtml", {
       functionName: `${prefix}-rewrite-index`,
       code: cloudfront.FunctionCode.fromInline(
         [
           "function handler(event) {",
-          "  var uri = event.request.uri;",
-          "  if (uri === '/') return event.request;",
-          "  var last = uri.split('/').pop();",
-          "  if (last !== undefined && !last.includes('.')) {",
-          "    event.request.uri = uri.replace(/\\/$/, '') + '.html';",
+          "  if (!event.request.uri.split('/').pop().includes('.')) {",
+          "    event.request.uri = '/index.html';",
           "  }",
           "  return event.request;",
           "}",
@@ -345,21 +348,6 @@ export class ChessStatsStack extends cdk.Stack {
             cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
         },
       },
-
-      errorResponses: [
-        {
-          httpStatus: 403,
-          responseHttpStatus: 200,
-          responsePagePath: "/index.html",
-          ttl: cdk.Duration.seconds(0),
-        },
-        {
-          httpStatus: 404,
-          responseHttpStatus: 200,
-          responsePagePath: "/index.html",
-          ttl: cdk.Duration.seconds(0),
-        },
-      ],
     });
 
     // ── Deploy static site ───────────────────────────────────────────────────

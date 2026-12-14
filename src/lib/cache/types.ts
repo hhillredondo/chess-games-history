@@ -23,6 +23,8 @@ export interface CacheMeta {
   error?: string;
   /** Wall-clock seconds the worker has spent on this user, lifetime. */
   workerSeconds?: number;
+  /** ISO timestamp of the last meta write. The worker writes every batch, so this is its heartbeat. */
+  updatedAt?: string;
 }
 
 export type PlatformCursor =

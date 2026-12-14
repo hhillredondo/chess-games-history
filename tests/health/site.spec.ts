@@ -26,9 +26,25 @@ test.describe("Deployed site health check", () => {
     expect(body.error).toBeTruthy();
   });
 
+  test("unknown /api paths return 404 instead of hitting the games proxy", async ({ request }) => {
+    const response = await request.get("/api/does-not-exist?lichess=x");
+    expect(response.status()).toBe(404);
+  });
+
+  test("cache rebuild is refused over GET", async ({ request }) => {
+    const response = await request.get("/api/cache?lichess=health-check-no-such-user&action=rebuild");
+    expect(response.status()).toBe(405);
+  });
+
+  test("client-side routes are served the app shell", async ({ request }) => {
+    const response = await request.get("/stats?lichess=x");
+    expect(response.status()).toBe(200);
+    expect(response.headers()["content-type"]).toContain("text/html");
+  });
+
   test("static assets are served (favicon)", async ({ request }) => {
-    const response = await request.get("/favicon.ico");
-    // 200 if present, 304 if cached. Either is healthy; 5xx is not.
-    expect(response.status()).toBeLessThan(400);
+    const response = await request.get("/wq.png");
+    expect(response.status()).toBe(200);
+    expect(response.headers()["content-type"]).toBe("image/png");
   });
 });

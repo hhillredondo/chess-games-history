@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { ChessComCursor } from "@/lib/fetch/chesscom";
 import type { UnifiedGame } from "@/lib/types/unified-game";
@@ -73,7 +73,10 @@ async function fetchManifest(
   if (chesscom) q.set("chesscom", chesscom);
   if (lichess) q.set("lichess", lichess);
   if (action !== "read") q.set("action", action);
-  const r = await fetch(`/api/cache?${q}`, { signal });
+  const r = await fetch(`/api/cache?${q}`, {
+    method: action === "read" ? "GET" : "POST",
+    signal,
+  });
   if (!r.ok) {
     const body = (await r.json().catch(() => ({}))) as { error?: string };
     throw new Error(body.error ?? r.statusText);
@@ -123,6 +126,21 @@ async function loadAllShards(
   return all;
 }
 
+const THROTTLE_RETRIES = 6;
+const THROTTLE_BASE_MS = 1000;
+
+/**
+ * /api/games has capped Lambda concurrency, so a busy moment answers 429.
+ * Retry with jittered exponential backoff (~1 min in total) before giving up.
+ */
+async function fetchRetryingThrottle(url: string, signal: AbortSignal): Promise<Response> {
+  for (let attempt = 0; ; attempt++) {
+    const r = await fetch(url, { signal });
+    if (r.status !== 429 || attempt >= THROTTLE_RETRIES) return r;
+    await sleep(THROTTLE_BASE_MS * 2 ** attempt * (0.5 + Math.random()), signal);
+  }
+}
+
 // Fallback: direct loop against /api/games when the cache endpoint is
 // unavailable (not deployed, network error, etc.).
 async function fetchAllDirect(
@@ -152,7 +170,7 @@ async function fetchAllDirect(
         q.set("noChesscom", "1");
         if (cursor != null) q.set("lichessUntil", String(cursor as number));
       }
-      const r = await fetch(`/api/games?${q}`, { signal });
+      const r = await fetchRetryingThrottle(`/api/games?${q}`, signal);
       if (!r.ok) {
         const body = (await r.json().catch(() => ({}))) as { error?: string };
         throw new Error(body.error ?? r.statusText);
@@ -200,9 +218,9 @@ export function useCachedGames(
   const [ccState, setCcState] = useState<PlatformState>(EMPTY_STATE);
   const [liState, setLiState] = useState<PlatformState>(EMPTY_STATE);
   const [refreshTick, setRefreshTick] = useState(0);
-  const [actionOverride, setActionOverride] = useState<
-    "refresh" | "rebuild" | null
-  >(null);
+  // One-shot: consumed by the next load so it never leaks into a later one
+  // (e.g. a different player loaded while this layout stays mounted).
+  const pendingAction = useRef<"refresh" | "rebuild" | null>(null);
 
   // Reset per-platform state during render when a new load starts, so the
   // effect below never renders a frame of the previous request's state.
@@ -279,7 +297,8 @@ export function useCachedGames(
       }));
     };
 
-    const action = actionOverride ?? "read";
+    const action = pendingAction.current ?? "read";
+    pendingAction.current = null;
 
     (async () => {
       let resp: ManifestResponse | null = null;
@@ -396,7 +415,7 @@ export function useCachedGames(
     return () => {
       ac.abort();
     };
-  }, [chesscom, lichess, refreshTick, actionOverride]);
+  }, [chesscom, lichess, refreshTick]);
 
   const allDone = ccState.done && liState.done;
 
@@ -405,11 +424,11 @@ export function useCachedGames(
     liState,
     allDone,
     refresh: () => {
-      setActionOverride("refresh");
+      pendingAction.current = "refresh";
       setRefreshTick((t) => t + 1);
     },
     rebuild: () => {
-      setActionOverride("rebuild");
+      pendingAction.current = "rebuild";
       setRefreshTick((t) => t + 1);
     },
   };
