@@ -24,6 +24,6 @@ new ChessStatsStack(app, `ChessStats-${envName}`, {
 // One-time / rarely-changed stack: GitHub OIDC provider + deploy role.
 // Deploy with:  npx cdk deploy GithubOidc
 new GithubOidcStack(app, "GithubOidc", {
-  githubRepo: "hhillredondo/chess-games-history",
+  githubSubjectPrefix: "repo:hhillredondo@57966292/chess-games-history@886940463",
   env,
 });

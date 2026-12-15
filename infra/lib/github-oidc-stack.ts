@@ -3,12 +3,16 @@ import * as iam from "aws-cdk-lib/aws-iam";
 import { Construct } from "constructs";
 
 export interface GithubOidcStackProps extends cdk.StackProps {
-  /** GitHub repo in `owner/repo` form, e.g. `hhillredondo/chess-games-history`. */
-  githubRepo: string;
+  /**
+   * The repo's OIDC `sub` claim prefix. The repo uses immutable subjects, which
+   * embed the owner and repo IDs; read it with
+   * `gh api repos/<owner>/<repo>/actions/oidc/customization/sub` (`sub_claim_prefix`).
+   */
+  githubSubjectPrefix: string;
   /**
    * Refs allowed to assume this role. Defaults to the main branch only.
    * Each entry is a `sub` claim StringLike pattern, e.g.
-   * `repo:hhillredondo/chess-games-history:ref:refs/heads/main`.
+   * `repo:hhillredondo@57966292/chess-games-history@886940463:ref:refs/heads/main`.
    */
   allowedRefs?: string[];
 }
@@ -28,7 +32,7 @@ export class GithubOidcStack extends cdk.Stack {
     super(scope, id, props);
 
     const allowedRefs = props.allowedRefs ?? [
-      `repo:${props.githubRepo}:ref:refs/heads/main`,
+      `${props.githubSubjectPrefix}:ref:refs/heads/main`,
     ];
 
     // GitHub's OIDC provider is a per-account, region-agnostic resource — we
