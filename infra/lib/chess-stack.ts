@@ -101,6 +101,10 @@ export class ChessStatsStack extends cdk.Stack {
       timeout: cdk.Duration.minutes(15),
       memorySize: 512,
       bundling: commonBundling,
+      // Anyone can trigger an ingest of any username, and AWS spend has no
+      // hard cap: bound the bill and the load on Chess.com / Lichess. Excess
+      // async invokes wait in Lambda's queue rather than failing.
+      reservedConcurrentExecutions: 5,
       environment: {
         CACHE_BUCKET: cacheBucket.bucketName,
         CACHE_TABLE: cacheTable.tableName,

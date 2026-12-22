@@ -36,6 +36,13 @@ test.describe("Deployed site health check", () => {
     expect(response.status()).toBe(405);
   });
 
+  test("cache shard requests reject a month that isn't YYYY-MM", async ({ request }) => {
+    const response = await request.get(
+      "/api/cache?shard=1&platform=lichess&username=health-check-no-such-user&month=manifest"
+    );
+    expect(response.status()).toBe(400);
+  });
+
   test("client-side routes are served the app shell", async ({ request }) => {
     const response = await request.get("/stats?lichess=x");
     expect(response.status()).toBe(200);

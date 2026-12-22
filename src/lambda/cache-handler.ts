@@ -153,6 +153,11 @@ export const handler = async (
     if (platform !== "chesscom" && platform !== "lichess") {
       return jsonResponse({ error: "Invalid platform." }, 400);
     }
+    // month becomes part of the S3 key, so anything else (e.g. "manifest")
+    // would read a different object.
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
+      return jsonResponse({ error: "Invalid month (expected YYYY-MM)." }, 400);
+    }
     try {
       const games = await readShard(platform, username, month);
       return jsonResponse({ games });
